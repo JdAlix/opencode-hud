@@ -4,6 +4,21 @@
   "description": "Persistent OpenCode 2 TUI status HUD, patched for the 2.4 theme API and styled after claude-hud.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JdAlix/opencode-hud.git"
+  },
+  "homepage": "https://github.com/JdAlix/opencode-hud#readme",
+  "bugs": {
+    "url": "https://github.com/JdAlix/opencode-hud/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "tui",
+    "hud",
+    "statusline"
+  ],
   "exports": {
     "./tui": "./src/tui.tsx"
   },
