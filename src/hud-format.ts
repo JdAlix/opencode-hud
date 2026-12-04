@@ -186,7 +186,7 @@ export function toolTarget(name: string, input: unknown): string | undefined {
     return undefined;
   }
 
-  const isCommand = /^(bash|shell|sh|zsh)$/i.test(name);
+  const isCommand = /^(bash|shell|sh|zsh|execute|cmd)$/i.test(name);
   const shown = isCommand ? value.split("\n")[0] : (value.split("/").pop() ?? value);
   return shown.length > 24 ? `${shown.slice(0, 23)}…` : shown;
 }
