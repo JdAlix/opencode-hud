@@ -1,0 +1,21 @@
+{
+  "name": "@jd-alix/opencode-hud",
+  "version": "0.3.0",
+  "description": "Persistent OpenCode 2 TUI status HUD, patched for the 2.4 theme API and styled after claude-hud.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./tui": "./src/tui.tsx"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.4.0",
+    "@opentui/core": ">=0.5.8",
+    "@opentui/solid": ">=0.5.8",
+    "solid-js": ">=1.9.0"
+  }
+}
