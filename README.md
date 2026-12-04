@@ -28,12 +28,14 @@ This fork:
 
 ## Install
 
-Add the plugin to the `plugins` array in `~/.config/opencode/cli.json`:
+Add the plugin to the `plugins` array in `~/.config/opencode/cli.json`.
+Paths are resolved relative to that file, so a checkout in
+`~/.config/opencode/plugins/opencode-hud` is:
 
 ```json
 {
   "plugins": [
-    "/absolute/path/to/opencode-hud"
+    "./plugins/opencode-hud"
   ]
 }
 ```
@@ -59,7 +61,7 @@ Disable individual groups with the object form:
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/opencode-hud",
+      "package": "./plugins/opencode-hud",
       "options": {
         "agents": true,
         "codexUsage": false,
