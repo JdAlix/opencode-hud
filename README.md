@@ -9,8 +9,19 @@ It replaces the prompt footer with a compact, aligned status block:
 [DeepSeek] │ my-project git:(main*)
 Context ██████░░░░ 62% │ 124k / 200k
 ◐ edit: auth.ts | ✓ read ×3 | ✓ grep ×2
-◐ explore [haiku]: Finding auth code (2m 15s)
 ```
+
+Running subagents are right-aligned on the same block, at most three at a time:
+
+```text
+[DeepSeek] │ my-project git:(main*)          ◐ explore [haiku]: Finding auth code (2m 15s)
+Context ██████░░░░ 62% │ 124k / 200k         ◐ general [sonnet]: Reviewing tests (48s)
+◐ edit: auth.ts | ✓ read ×3 | ✓ grep ×2     +2 more
+```
+
+Click a subagent to open its session, click `+N more` for the full list, and
+click a `shell` tool to open the shell menu with command, status, cwd, and
+output.
 
 ## Why this fork?
 

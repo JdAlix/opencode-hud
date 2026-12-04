@@ -175,6 +175,8 @@ function GitStatus(props: GitStatusProps) {
 function ToolActivity(props: ToolActivityProps) {
   const activities = () => toolActivity(recentToolParts(props.messages));
   const colors = createMemo(() => palette(props.context));
+  const [hovered, setHovered] = createSignal<string>();
+  const isShellTool = (name: string) => /^(bash|shell|sh|zsh|execute|cmd)$/i.test(name);
 
   return (
     <Show when={activities().length > 0}>
@@ -185,9 +187,21 @@ function ToolActivity(props: ToolActivityProps) {
               <Show when={index() > 0}>
                 <text fg={colors().muted}>|</text>
               </Show>
-              <text flexShrink={1} minWidth={0} truncate wrapMode="none">
+              <text
+                flexShrink={1}
+                minWidth={0}
+                truncate
+                wrapMode="none"
+                onMouseUp={
+                  isShellTool(activity.name)
+                    ? () => void openShellMenu(props.context, props.messages, Date.now())
+                    : undefined
+                }
+                onMouseOver={() => isShellTool(activity.name) && setHovered(activity.name)}
+                onMouseOut={() => setHovered(undefined)}
+              >
                 <span fg={toolColor(props.context, activity.status)}>{toolMark(activity.status)} </span>
-                <span fg={colors().info}>{activity.name}</span>
+                <span fg={hovered() === activity.name ? colors().text : colors().info}>{activity.name}</span>
                 <Show when={activity.target}>
                   <span fg={colors().muted}>: {activity.target}</span>
                 </Show>
@@ -261,6 +275,7 @@ function latestToolParts(messages: ToolActivityProps["messages"]) {
 
 function AgentActivity(props: AgentActivityProps) {
   const colors = createMemo(() => palette(props.context));
+  const [hovered, setHovered] = createSignal<string>();
   const agents = () =>
     props.context.data.session
       .family(props.sessionID)
@@ -281,15 +296,45 @@ function AgentActivity(props: AgentActivityProps) {
     return info === undefined ? undefined : ` · Context ${info.percent}%`;
   };
   const model = (agent: ReturnType<typeof agents>[number]) => modelLabel(props.context, agent.model, agent.location);
+  const openAgent = (sessionID: string) => {
+    props.context.ui.router.navigate({ type: "session", sessionID });
+  };
+  const openAgentList = async () => {
+    const all = agents();
+    const selected = await props.context.ui.dialog.select({
+      title: "Subagents",
+      options: all.map((agent) => ({
+        title: `${agent.agent ?? "subagent"}${agent.title ? `: ${agent.title}` : ""}`,
+        value: agent.id,
+        description: `${elapsedTime(props.now - agent.time.created)}${usage(agent) ?? ""}`,
+      })),
+    });
+
+    if (selected) {
+      openAgent(selected);
+    }
+  };
+  const shown = () => agents().slice(0, 3);
+  const hidden = () => Math.max(0, agents().length - shown().length);
 
   return (
     <Show when={agents().length > 0}>
-      <box flexDirection="column" flexShrink={1} minWidth={0}>
-        <For each={agents().slice(0, 3)}>
+      <box flexDirection="column" flexShrink={0} maxWidth="50%" minWidth={0} alignItems="flex-end">
+        <For each={shown()}>
           {(agent) => (
-            <text flexShrink={1} minWidth={0} truncate wrapMode="none">
+            <text
+              flexShrink={1}
+              minWidth={0}
+              truncate
+              wrapMode="none"
+              onMouseUp={() => openAgent(agent.id)}
+              onMouseOver={() => setHovered(agent.id)}
+              onMouseOut={() => setHovered(undefined)}
+            >
               <span fg={colors().warning}>◐ </span>
-              <span fg={colors().accent}>{agent.agent ?? "subagent"}</span>
+              <span fg={hovered() === agent.id ? colors().text : colors().accent}>
+                {agent.agent ?? "subagent"}
+              </span>
               <Show when={model(agent)}>
                 <span fg={colors().muted}> [{model(agent)}]</span>
               </Show>
@@ -303,6 +348,16 @@ function AgentActivity(props: AgentActivityProps) {
             </text>
           )}
         </For>
+        <Show when={hidden() > 0}>
+          <text
+            fg={hovered() === "more" ? colors().text : colors().muted}
+            onMouseUp={() => void openAgentList()}
+            onMouseOver={() => setHovered("more")}
+            onMouseOut={() => setHovered(undefined)}
+          >
+            +{hidden()} more
+          </text>
+        </Show>
       </box>
     </Show>
   );
@@ -326,22 +381,63 @@ function CompactionActivity(props: { readonly context: Plugin.Context; readonly 
   );
 }
 
+async function openShellMenu(context: Plugin.Context, messages: ToolActivityProps["messages"], now: number) {
+  const location = context.location;
+  if (location) {
+    await context.data.shell.sync(location);
+  }
+
+  const all = location ? context.data.shell.list(location) ?? [] : [];
+  if (all.length === 0) {
+    await context.ui.dialog.alert({ title: "Shells", message: "No shell commands are running." });
+    return;
+  }
+
+  const selected = await context.ui.dialog.select({
+    title: "Shells",
+    options: all.map((shell) => ({
+      title: shell.command.split("\n")[0] || shell.id,
+      value: shell.id,
+      description: `${shell.status} · ${elapsedTime((shell.time.completed ?? now) - shell.time.started)} · ${shell.cwd}`,
+    })),
+  });
+
+  if (!selected) {
+    return;
+  }
+
+  const message = messages.find((candidate) => candidate.type === "shell" && candidate.shellID === selected);
+  const output = message?.type === "shell" ? message.output?.output?.trim() : undefined;
+  await context.ui.dialog.alert({
+    title: "Shell output",
+    message: output || "No output available.",
+  });
+}
+
 function ShellActivity(props: {
   readonly context: Plugin.Context;
   readonly messages: ToolActivityProps["messages"];
   readonly now: number;
 }) {
   const colors = createMemo(() => palette(props.context));
+  const [hovered, setHovered] = createSignal<string>();
   const shells = () => props.messages.filter(isRunningShell).slice(-2);
-
   return (
     <Show when={shells().length > 0}>
       <box flexDirection="column" flexShrink={1} minWidth={0}>
         <For each={shells()}>
           {(shell) => (
-            <text flexShrink={1} minWidth={0} truncate wrapMode="none">
+            <text
+              flexShrink={1}
+              minWidth={0}
+              truncate
+              wrapMode="none"
+              onMouseUp={() => void openShellMenu(props.context, props.messages, props.now)}
+              onMouseOver={() => setHovered(shell.id)}
+              onMouseOut={() => setHovered(undefined)}
+            >
               <span fg={colors().warning}>◐ </span>
-              <span fg={colors().info}>Bash</span>
+              <span fg={hovered() === shell.id ? colors().text : colors().info}>Bash</span>
               <span fg={colors().muted}>: {shell.command}</span>
               <span fg={colors().muted}> ({elapsedTime(props.now - shell.time.created)})</span>
             </text>
@@ -472,70 +568,72 @@ function Hud(props: HudProps) {
   });
 
   return (
-    <box flexDirection="column" flexShrink={1} minWidth={0} width="100%">
-      <Show when={model() || project() || branch()}>
-        <box flexDirection="row" flexShrink={1} gap={1} minWidth={0}>
-          <Show when={model()}>
-            {(label) => (
-              <text fg={colors().info} truncate wrapMode="none">
-                [{label()}]
-              </text>
-            )}
-          </Show>
-          <Show when={model() && project()}>
-            <text fg={colors().muted}>│</text>
-          </Show>
-          <Show when={project()}>
-            {(label) => (
-              <text flexShrink={1} fg={colors().warning} minWidth={0} truncate wrapMode="none">
-                {label()}
-              </text>
-            )}
-          </Show>
-          <Show when={props.options.git}>
-            <GitStatus branch={branch()} context={props.context} />
-          </Show>
-        </box>
-      </Show>
-      <Show when={props.options.context && context()}>
-        {(info) => {
-          const segments = () => barSegments(info().percent);
-          return (
-            <box flexDirection="row" flexShrink={1} gap={1} minWidth={0}>
-              <text fg={colors().muted}>Context</text>
-              <text wrapMode="none">
-                <span fg={contextColor(props.context, info().percent)}>{segments().filled}</span>
-                <span fg={colors().muted}>{segments().empty}</span>
-              </text>
-              <text fg={contextColor(props.context, info().percent)}>{info().percent}%</text>
+    <box flexDirection="row" flexShrink={1} minWidth={0} width="100%" gap={2} justifyContent="space-between">
+      <box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+        <Show when={model() || project() || branch()}>
+          <box flexDirection="row" flexShrink={1} gap={1} minWidth={0}>
+            <Show when={model()}>
+              {(label) => (
+                <text fg={colors().info} truncate wrapMode="none">
+                  [{label()}]
+                </text>
+              )}
+            </Show>
+            <Show when={model() && project()}>
               <text fg={colors().muted}>│</text>
-              <text fg={colors().muted}>
-                {formatTokens(info().used)} / {formatTokens(info().limit)}
-              </text>
-              <Show when={compactionWarning(info().percent)}>
+            </Show>
+            <Show when={project()}>
+              {(label) => (
+                <text flexShrink={1} fg={colors().warning} minWidth={0} truncate wrapMode="none">
+                  {label()}
+                </text>
+              )}
+            </Show>
+            <Show when={props.options.git}>
+              <GitStatus branch={branch()} context={props.context} />
+            </Show>
+          </box>
+        </Show>
+        <Show when={props.options.context && context()}>
+          {(info) => {
+            const segments = () => barSegments(info().percent);
+            return (
+              <box flexDirection="row" flexShrink={1} gap={1} minWidth={0}>
+                <text fg={colors().muted}>Context</text>
+                <text wrapMode="none">
+                  <span fg={contextColor(props.context, info().percent)}>{segments().filled}</span>
+                  <span fg={colors().muted}>{segments().empty}</span>
+                </text>
+                <text fg={contextColor(props.context, info().percent)}>{info().percent}%</text>
                 <text fg={colors().muted}>│</text>
-                <text fg={colors().warning}>! compaction likely soon</text>
-              </Show>
-              <Show when={props.options.codexUsage}>
-                <text fg={colors().muted}>│</text>
-                <CodexUsageStatus context={props.context} />
-              </Show>
-            </box>
-          );
-        }}
-      </Show>
-      <Show when={props.options.compaction}>
-        <CompactionActivity context={props.context} messages={messages()} />
-      </Show>
-      <Show when={props.options.tools}>
-        <ToolActivity context={props.context} messages={messages()} />
-        <ToolFailure context={props.context} messages={messages()} now={now()} />
-      </Show>
+                <text fg={colors().muted}>
+                  {formatTokens(info().used)} / {formatTokens(info().limit)}
+                </text>
+                <Show when={compactionWarning(info().percent)}>
+                  <text fg={colors().muted}>│</text>
+                  <text fg={colors().warning}>! compaction likely soon</text>
+                </Show>
+                <Show when={props.options.codexUsage}>
+                  <text fg={colors().muted}>│</text>
+                  <CodexUsageStatus context={props.context} />
+                </Show>
+              </box>
+            );
+          }}
+        </Show>
+        <Show when={props.options.compaction}>
+          <CompactionActivity context={props.context} messages={messages()} />
+        </Show>
+        <Show when={props.options.tools}>
+          <ToolActivity context={props.context} messages={messages()} />
+          <ToolFailure context={props.context} messages={messages()} now={now()} />
+        </Show>
+        <Show when={props.options.shell}>
+          <ShellActivity context={props.context} messages={messages()} now={now()} />
+        </Show>
+      </box>
       <Show when={props.options.agents && props.sessionID()}>
         {(id) => <AgentActivity context={props.context} now={now()} sessionID={id()} />}
-      </Show>
-      <Show when={props.options.shell}>
-        <ShellActivity context={props.context} messages={messages()} now={now()} />
       </Show>
     </box>
   );
